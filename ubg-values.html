@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>UBG Glove Values</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      transition: background 0.3s, color 0.3s;
+    }
+    h1 { text-align: center; }
+    #search, #gloveList, #editorKey {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 5px;
+    }
+    button {
+      padding: 10px 20px;
+      margin: 5px 0;
+      font-size: 16px;
+      cursor: pointer;
+      background: #333;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      transition: background 0.3s;
+    }
+    button:hover { background: #555; }
+    .deleteBtn {
+      background: crimson;
+      color: white;
+      padding: 6px 12px;
+      font-size: 14px;
+      border-radius: 3px;
+    }
+    .deleteBtn:hover { background: darkred; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+    th { background: #333; color: #fff; }
+    tr:hover { background: rgba(0,0,0,0.05); }
+    #editorSection { display: none; margin-top: 20px; }
+    /* Scrollable gloves container */
+    #glovesContainer {
+      max-height: 300px;
+      overflow-y: auto;
+      border: 1px solid #ccc;
+      padding: 5px;
+      margin-top: 10px;
+    }
+    /* Dark mode */
+    body.dark { background: #121212; color: #f5f5f5; }
+    body.dark input, body.dark #gloveList { background: #1e1e1e; color: #f5f5f5; border: 1px solid #444; }
+    body.dark table { background: #1e1e1e; }
+    body.dark th { background: #222; }
+    body.dark tr:hover { background: rgba(255,255,255,0.1); }
+  </style>
+</head>
+<body>
+  <h1>UBG Glove Value Tracker</h1>
+  <button onclick="toggleTheme()">🌙 Toggle Dark/Light</button>
+  <input type="text" id="search" placeholder="Search for a glove...">
+
+  <!-- Collapse/expand gloves table -->
+  <button onclick="toggleGloves()">Show / Hide Gloves</button>
+  <div id="glovesContainer">
+    <table id="gloveTable">
+      <thead>
+        <tr>
+          <th>Glove</th>
+          <th>Value</th>
+          <th class="editorOnly">Action</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Hidden editor controls -->
+  <div id="editorSection">
+    <h2>Add / Update Multiple Gloves</h2>
+    <textarea id="gloveList" placeholder="One glove per line: GloveName Value" rows="6" style="width:100%; padding:10px;"></textarea>
+    <button onclick="addMultipleGloves()">Add / Update</button>
+  </div>
+
+  <!-- Unlock Editor -->
+  <div style="margin-top:20px;">
+    <input type="password" id="editorKey" placeholder="Enter editor code">
+    <button onclick="unlockEditor()">Unlock Editor</button>
+  </div>
+
+  <!-- Export Button -->
+  <button onclick="exportGloves()">Export Gloves to File</button>
+
+  <script>
+    const tableBody = document.querySelector("#gloveTable tbody");
+    const editorSection = document.getElementById("editorSection");
+    const editorKey = document.getElementById("editorKey");
+    const correctKey = "edit123"; // <-- change this to your private code
+
+    // Load gloves from localStorage
+    function loadGloves() {
+      const data = JSON.parse(localStorage.getItem("gloves") || "[]");
+      tableBody.innerHTML = "";
+      data.forEach(glove => addRow(glove.name, glove.value));
+    }
+
+    // Save gloves to localStorage
+    function saveGloves() {
+      const rows = tableBody.getElementsByTagName("tr");
+      const data = [];
+      for (let row of rows) {
+        const name = row.getElementsByTagName("td")[0].textContent;
+        const value = row.getElementsByTagName("td")[1].textContent;
+        data.push({ name, value });
+      }
+      localStorage.setItem("gloves", JSON.stringify(data));
+    }
+
+    // Add row helper
+    function addRow(name, value) {
+      const newRow = tableBody.insertRow();
+      newRow.innerHTML = `<td>${name}</td><td>${value}</td>
+        <td class="editorOnly"><button class="deleteBtn" onclick="deleteRow(this)">X</button></td>`;
+    }
+
+    // Multi-glove add/update
+    function addMultipleGloves() {
+      const list = document.getElementById("gloveList").value.trim();
+      if (!list) return alert("Enter at least one glove!");
+
+      const lines = list.split("\n");
+      lines.forEach(line => {
+        line = line.trim();
+        if (!line) return;
+
+        const lastSpace = line.lastIndexOf(" ");
+        if (lastSpace === -1) return; // skip invalid line
+        const name = line.substring(0, lastSpace).trim();
+        const value = line.substring(lastSpace + 1).trim();
+        if (!name || !value) return;
+        addOrUpdateSingleGlove(name, value);
+      });
+
+      saveGloves();
+      document.getElementById("gloveList").value = "";
+    }
+
+    function addOrUpdateSingleGlove(name, value) {
+      const rows = tableBody.getElementsByTagName("tr");
+      let updated = false;
+      for (let row of rows) {
+        const gloveCell = row.getElementsByTagName("td")[0];
+        if (gloveCell && gloveCell.textContent.toLowerCase() === name.toLowerCase()) {
+          row.getElementsByTagName("td")[1].textContent = value;
+          updated = true;
+          break;
+        }
+      }
+      if (!updated) addRow(name, value);
+    }
+
+    // Delete row
+    function deleteRow(button) {
+      const row = button.parentNode.parentNode;
+      tableBody.removeChild(row);
+      saveGloves();
+    }
+
+    // Search function
+    document.getElementById("search").addEventListener("keyup", function() {
+      const filter = this.value.toLowerCase();
+      const rows = tableBody.getElementsByTagName("tr");
+      for (let row of rows) {
+        const glove = row.getElementsByTagName("td")[0];
+        row.style.display = glove && glove.textContent.toLowerCase().includes(filter) ? "" : "none";
+      }
+    });
+
+    // Unlock editor mode
+    function unlockEditor() {
+      if (editorKey.value === correctKey) {
+        editorSection.style.display = "block";
+        const editorCells = document.querySelectorAll(".editorOnly");
+        editorCells.forEach(cell => cell.style.display = "table-cell");
+        alert("Editor unlocked!");
+      } else {
+        alert("Wrong code!");
+      }
+      editorKey.value = "";
+    }
+
+    // Dark/Light toggle
+    function toggleTheme() {
+      document.body.classList.toggle("dark");
+      localStorage.setItem("theme", document.body.classList.contains("dark") ? "dark" : "light");
+    }
+
+    // Collapse/expand gloves
+    function toggleGloves() {
+      const container = document.getElementById("glovesContainer");
+      container.style.display = container.style.display === "none" ? "block" : "none";
+    }
+
+    // Export gloves to file
+    function exportGloves() {
+      const rows = tableBody.getElementsByTagName("tr");
+      if (rows.length === 0) return alert("No gloves to export!");
+
+      let content = "";
+      for (let row of rows) {
+        const name = row.getElementsByTagName("td")[0].textContent;
+        const value = row.getElementsByTagName("td")[1].textContent;
+        content += `${name} ${value}\n`;
+      }
+
+      const blob = new Blob([content], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "UBG_Gloves.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // On load
+    window.onload = function() {
+      loadGloves();
+      const editorCells = document.querySelectorAll(".editorOnly");
+      editorCells.forEach(cell => cell.style.display = "none");
+
+      // restore theme
+      if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark");
+      }
+    };
+  </script>
+</body>
+</html>
